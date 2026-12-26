@@ -1,8 +1,9 @@
 import type { Provider, SponsorkitConfig, Sponsorship } from '../types.ts'
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 
 const requiredHeaders = ['date_utc', 'amount', 'currency', 'supporter_label'] as const
-type PaymentRow = Record<typeof requiredHeaders[number], string>
+type PaymentRow = Record<typeof requiredHeaders[number], string> & Partial<Record<'payment_method' | 'provider_reference', string>>
 
 export const BuyMeATokensProvider: Provider = {
   name: 'buymeatokens',
@@ -51,7 +52,9 @@ export async function fetchBuyMeATokensSponsors(
 }
 
 function paymentsToSponsors(rows: PaymentRow[], tipEffectivity: number, now: number): Sponsorship[] {
-  return rows.flatMap<Sponsorship>((row, index) => {
+  const occurrences = new Map<string, number>()
+
+  return rows.flatMap<Sponsorship>((row) => {
     const name = row.supporter_label?.trim()
     const amount = Number(row.amount)
     const paidAt = Date.parse(row.date_utc)
@@ -61,12 +64,25 @@ function paymentsToSponsors(rows: PaymentRow[], tipEffectivity: number, now: num
       return []
 
     const expires = tipEffectivity ? paidAt + tipEffectivity * 24 * 60 * 60 * 1000 : undefined
+    // Derive an opaque ID from the payment fields, not its position in an export.
+    const paymentIdentity = JSON.stringify([
+      row.payment_method || '',
+      row.provider_reference || '',
+      paidAt,
+      amount,
+      row.currency,
+      name,
+    ])
+    const key = createHash('sha256').update(paymentIdentity).digest('hex')
+    // Identical rows without unique identifiers cannot be distinguished; keep each payment separate.
+    const occurrence = (occurrences.get(key) || 0) + 1
+    occurrences.set(key, occurrence)
 
     return [{
       sponsor: {
         type: 'User',
-        // The export has display names, not account identifiers. Do not merge names or expose payment references.
-        login: `buymeatokens-payment-${index + 1}`,
+        // The export has display names, not account identifiers. Never expose payment references.
+        login: `buymeatokens-payment-${key}${occurrence > 1 ? `-${occurrence}` : ''}`,
         name,
         avatarUrl: '',
       },

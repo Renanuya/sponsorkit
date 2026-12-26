@@ -215,16 +215,21 @@ a repository; it contains payment references.
 npx sponsorkit --force
 ```
 
-Download an updated export and run again whenever the history changes. Only named
-USD payments are imported. Anonymous payments and other currencies are skipped.
-The CSV contains display names but not verified supporter IDs, so each payment
-is kept separate and uses the configured fallback avatar. Payment references
-are not copied into sponsor output.
+Download an updated export and run `npx sponsorkit --force` whenever the history
+changes. Only named USD payments are imported. Anonymous payments and other
+currencies are skipped. The CSV contains display names but not verified supporter
+IDs, so each payment is kept separate and uses the configured fallback avatar,
+if enabled. Opaque payment logins remain stable across reordered exports, and
+raw payment references are not copied into sponsor output. Identical rows with
+no unique identifier are kept separate but cannot be individually distinguished.
 
 Payments are one-time, not subscriptions. They count toward the sponsorship
 tier for 30 days by default. Set `buymeatokens.tipEffectivity` to another number of
-days (0 to keep them active indefinitely). The creator's export only covers live
-payments recorded through BuyMeATokens, not payments made outside the platform.
+days (0 to keep them active indefinitely). Run `npx sponsorkit --force` after
+changing this setting or when payment expiration should be reflected in the
+render. Without `--force`, cached sponsorship tiers are reused. The creator's
+export only covers live payments recorded through BuyMeATokens, not payments
+made outside the platform.
 
 ### Renderers
 

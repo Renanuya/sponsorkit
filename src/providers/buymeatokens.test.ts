@@ -20,7 +20,7 @@ async function createCsv(lines: string[], headers = header) {
   return dataFile
 }
 
-describe('BuyMeATokens payment history provider', () => {
+describe('buymeatokens payment history provider', () => {
   it('imports named USD payments, preserves quoted names and never exposes payment references', async () => {
     const dataFile = await createCsv([
       '2026-11-01T00:00:00Z,12.50,USD,stripe,"Ada, ""dev""",cs_live_private_reference',
@@ -48,6 +48,24 @@ describe('BuyMeATokens payment history provider', () => {
     expect(sponsors[0]).not.toHaveProperty('raw')
   })
 
+  it('preserves opaque payment logins when exports are reordered', async () => {
+    const rows = [
+      '2026-11-03T00:00:00Z,5.00,USD,stripe,Ada,stripe_private_reference',
+      '2026-11-03T00:00:00Z,5.00,USD,paypal,Ada,paypal_private_reference',
+      '2026-11-03T00:00:00Z,6.00,USD,paypal,Ada,',
+      '2026-11-03T00:00:00Z,6.00,USD,paypal,Ada,',
+    ]
+    const original = await fetchBuyMeATokensSponsors({ dataFile: await createCsv(rows) }, now)
+    const reordered = await fetchBuyMeATokensSponsors({ dataFile: await createCsv([...rows].reverse()) }, now)
+    const logins = (sponsors: typeof original) => sponsors.map(s => s.sponsor.login).sort()
+
+    expect(new Set(logins(original)).size).toBe(4)
+    expect(logins(reordered)).toEqual(logins(original))
+    expect(reordered[3].sponsor.login).toBe(original[0].sponsor.login)
+    expect(reordered[2].sponsor.login).toBe(original[1].sponsor.login)
+    expect(JSON.stringify(original)).not.toContain('private_reference')
+  })
+
   it('expires old one-time payments without treating them as subscriptions', async () => {
     const dataFile = await createCsv([
       '2026-10-31T00:00:00Z,20.00,USD,stripe,Ada,ref',
@@ -65,7 +83,8 @@ describe('BuyMeATokens payment history provider', () => {
     expect(await fetchBuyMeATokensSponsors({ dataFile: emptyFile }, now)).toEqual([])
     const invalidFile = await createCsv(['Ada,10'], 'name,total')
     await expect(fetchBuyMeATokensSponsors({ dataFile: invalidFile }, now))
-      .rejects.toThrow('Invalid BuyMeATokens payment history CSV headers')
+      .rejects
+      .toThrow('Invalid BuyMeATokens payment history CSV headers')
     await expect(fetchBuyMeATokensSponsors()).rejects.toThrow('CSV path is required')
   })
 })
